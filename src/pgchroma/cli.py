@@ -567,8 +567,28 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    import httpx
+    import psycopg
+
+    from .db import DatabaseSetupError
+
     args = build_parser().parse_args(argv)
-    return args.fn(args)
+    try:
+        return args.fn(args)
+    except psycopg.OperationalError as e:
+        console.print(f"[red]error:[/] cannot reach Postgres: {escape(str(e).strip())}")
+    except httpx.TransportError as e:
+        console.print(
+            f"[red]error:[/] cannot reach the source server: {escape(str(e) or type(e).__name__)}"
+        )
+    except DatabaseSetupError as e:
+        console.print(f"[red]error:[/] {escape(str(e))}")
+    except KeyboardInterrupt:
+        console.print("Interrupted.")
+        if args.command in ("migrate", "export"):
+            console.print("Run the same command again to continue where it stopped.")
+        return 130
+    return 1
 
 
 if __name__ == "__main__":

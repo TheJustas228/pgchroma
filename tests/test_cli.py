@@ -103,3 +103,32 @@ def test_errors_keep_names_in_square_brackets(tmp_path, monkeypatch, capsys):
 
 async def _value(v):
     return v
+
+
+def test_unreachable_postgres(capsys):
+    url = f"postgresql://u:p@127.0.0.1:{free_port()}/db"
+    assert main(["verify", "--from", "http://localhost:1", "--database-url", url]) == 1
+    assert "cannot reach Postgres" in capsys.readouterr().out
+
+
+def test_unreachable_source(tmp_path, monkeypatch, capsys):
+    import asyncio
+
+    async def no_wait(_):
+        pass
+
+    monkeypatch.setattr(asyncio, "sleep", no_wait)
+    source = f"http://127.0.0.1:{free_port()}"
+    assert main(["export", "--from", source, "--out", str(tmp_path)]) == 1
+    assert "cannot reach the source server" in capsys.readouterr().out
+
+
+def test_interrupted_export_says_how_to_resume(tmp_path, monkeypatch, capsys):
+    from pgchroma import cli
+
+    def interrupt(args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "cmd_export", interrupt)
+    assert main(["export", "--from", "http://localhost:1", "--out", str(tmp_path)]) == 130
+    assert "Run the same command again" in capsys.readouterr().out

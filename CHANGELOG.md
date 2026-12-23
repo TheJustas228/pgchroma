@@ -29,6 +29,8 @@
 - Fixed: HNSW settings of the wrong type and collection names ending in a line break were accepted.
 - Fixed: `pgchroma` commands dropped names in square brackets from error messages ("Collection
   already exists in database" instead of "Collection [docs] already exists in database [prod]").
+- Fixed: `migrate`, `export` and `verify` printed a Python traceback when Postgres or the source
+  server could not be reached, or on Ctrl+C; they now say what failed and how to resume.
 
 ## 0.4.0 (2026-10-27)
 
