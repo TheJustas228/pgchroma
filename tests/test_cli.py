@@ -132,3 +132,33 @@ def test_interrupted_export_says_how_to_resume(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "cmd_export", interrupt)
     assert main(["export", "--from", "http://localhost:1", "--out", str(tmp_path)]) == 130
     assert "Run the same command again" in capsys.readouterr().out
+
+
+def test_doctor_shows_index_state(database_url, monkeypatch, capsys):
+    import psycopg
+
+    from pgchroma import cli
+
+    monkeypatch.setattr(cli.console, "_width", 200)  # keep table cells on one line
+    schema = f"cli_{uuid.uuid4().hex[:8]}"
+    args = ["doctor", "--database-url", database_url, "--schema", schema]
+    assert main(args) == 0
+    cid = uuid.uuid4()
+    with psycopg.connect(database_url, autocommit=True) as conn:
+        conn.execute(f"SET search_path TO {schema}, public")
+        conn.execute(
+            "INSERT INTO collections (id, database_id, name, configuration, space, dimension) "
+            "SELECT %s, id, 'docs', '{}', 'l2', 2 FROM databases",
+            (cid,),
+        )
+        conn.execute(f"CREATE TABLE c_{cid.hex} (embedding vector(2))")
+        conn.execute(f"INSERT INTO c_{cid.hex} VALUES ('[1,2]')")
+        monkeypatch.setenv("PGCHROMA_INDEX_THRESHOLD", "1")
+        capsys.readouterr()
+        assert main(args) == 0
+        assert "built on the next search" in capsys.readouterr().out
+        conn.execute(
+            f"CREATE INDEX c_{cid.hex}_hnsw ON c_{cid.hex} USING hnsw (embedding vector_l2_ops)"
+        )
+        assert main(args) == 0
+        assert "hnsw" in capsys.readouterr().out

@@ -31,6 +31,9 @@
   already exists in database" instead of "Collection [docs] already exists in database [prod]").
 - Fixed: `migrate`, `export` and `verify` printed a Python traceback when Postgres or the source
   server could not be reached, or on Ctrl+C; they now say what failed and how to resume.
+- Fixed: `pgchroma doctor` said large collections get their index "on next write" (it is the next
+  search) and showed an unfinished index as ready. `doctor` and `migrate` now also follow
+  `PGCHROMA_INDEX_THRESHOLD`.
 
 ## 0.4.0 (2026-10-27)
 
