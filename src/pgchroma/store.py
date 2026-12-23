@@ -547,19 +547,24 @@ class Store:
                     raise DuplicateError(f"Collection [{new_name}] already exists")
             cfg = merge_configuration(ref.configuration, new_configuration)
             schema = merge_schema(ref.schema, cfg) if new_configuration else ref.schema
-            await conn.execute(
-                "UPDATE collections SET name = %s, metadata = %s::jsonb, configuration = %s::jsonb, "
-                "schema = %s::jsonb, updated_at = now() WHERE id = %s",
-                (
-                    new_name if new_name is not None else ref.name,
-                    orjson.dumps(new_metadata).decode()
-                    if new_metadata is not None
-                    else (None if ref.metadata is None else orjson.dumps(ref.metadata).decode()),
-                    orjson.dumps(cfg).decode(),
-                    None if schema is None else orjson.dumps(schema).decode(),
-                    cid,
-                ),
-            )
+            try:
+                await conn.execute(
+                    "UPDATE collections SET name = %s, metadata = %s::jsonb, configuration = %s::jsonb, "
+                    "schema = %s::jsonb, updated_at = now() WHERE id = %s",
+                    (
+                        new_name if new_name is not None else ref.name,
+                        orjson.dumps(new_metadata).decode()
+                        if new_metadata is not None
+                        else (
+                            None if ref.metadata is None else orjson.dumps(ref.metadata).decode()
+                        ),
+                        orjson.dumps(cfg).decode(),
+                        None if schema is None else orjson.dumps(schema).decode(),
+                        cid,
+                    ),
+                )
+            except psycopg.errors.UniqueViolation:  # another request took the name just now
+                raise DuplicateError(f"Collection [{new_name}] already exists") from None
         self.clear_cache()
 
     async def delete_collection(self, tenant: str, database: str, name: str) -> None:

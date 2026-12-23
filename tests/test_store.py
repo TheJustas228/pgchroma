@@ -405,3 +405,13 @@ async def test_write_is_retried_after_a_deadlock(store, monkeypatch):
     assert len(calls) == 2
     # The first attempt was rolled back, so the retry has to fix the dimension again.
     assert (await store.get_collection(T, D, "docs"))["dimension"] == 2
+
+
+async def test_concurrent_rename_to_one_name(store):
+    refs = [await make(store, f"docs-{i}") for i in range(6)]
+    results = await asyncio.gather(
+        *(store.update_collection(T, D, r.id, "taken", None, None) for r in refs),
+        return_exceptions=True,
+    )
+    assert results.count(None) == 1
+    assert sum(isinstance(r, DuplicateError) for r in results) == 5
