@@ -142,3 +142,37 @@ async def test_unsupported_and_v1(api):
     assert r.status_code == 501 and r.json()["error"] == "ChromaError"
     r = await api.get("/api/v1/heartbeat")
     assert r.status_code == 410 and "v1" in r.json()["message"]
+
+
+@pytest.mark.parametrize(
+    "path, body",
+    [
+        ("add", {"documents": 5}),
+        ("add", {"documents": ["a\0b"]}),
+        ("add", {"metadatas": [{"k": "a\0b"}]}),
+        ("add", {"ids": ["a\0"]}),
+        ("add", {"embeddings": [[[1.0]]]}),
+        ("get", {"include": 5}),
+        ("get", {"limit": -1}),
+        ("get", {"where": {"k": "a\0"}}),
+        ("delete", {"limit": "x"}),
+        ("delete", {"limit": -1}),
+        ("query", {"query_embeddings": [[[1.0]]]}),
+    ],
+)
+async def test_malformed_record_requests_are_400(api, path, body):
+    cid = (await api.post(f"{BASE}/collections", json={"name": "docs"})).json()["id"]
+    if path == "add":
+        body = {"ids": ["a"], "embeddings": [[1.0, 2.0]], **body}
+    elif path == "delete":
+        body = {"where": {"k": 1}, **body}
+    r = await api.post(f"{BASE}/collections/{cid}/{path}", json=body)
+    assert (r.status_code, r.json()["error"]) == (400, "InvalidArgumentError"), r.text
+
+
+async def test_integer_beyond_64_bits_in_where_matches_nothing(api):
+    cid = (await api.post(f"{BASE}/collections", json={"name": "docs"})).json()["id"]
+    record = {"ids": ["a"], "embeddings": [[1.0]], "metadatas": [{"k": 1}]}
+    await api.post(f"{BASE}/collections/{cid}/add", json=record)
+    r = await api.post(f"{BASE}/collections/{cid}/get", json={"where": {"k": 2**70}})
+    assert (r.status_code, r.json()["ids"]) == (200, [])

@@ -76,6 +76,8 @@ def _eq(key: str, value: Any) -> tuple[str, list]:
         "(metadata ->> %s)::numeric = %s::numeric",
         [key, iop],
     )
+    if not -(2**63) <= iop < 2**64:  # no stored integer is that large
+        return f"((metadata @> %s::jsonb) AND {exact})", [_jsonb({key: fop}), *params]
     prefilter = "(metadata @> %s::jsonb OR metadata @> %s::jsonb)"
     return f"({prefilter} AND {exact})", [_jsonb({key: iop}), _jsonb({key: fop}), *params]
 

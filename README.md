@@ -237,6 +237,8 @@ push (the core suite also runs on Postgres 15).
 - `$regex` uses Postgres regular expressions instead of Rust's `regex` crate. Common syntax
   (classes, anchors, alternation, `\b`, `.`, named groups, leading `(?i)` / `(?m)` / `(?s)`)
   behaves the same; Unicode classes such as `\p{L}` and flags inside a pattern are rejected.
+- Postgres cannot store NUL characters (`\0`) in text, so ids, documents and metadata that contain
+  one are rejected with a 400. Chroma accepts them.
 - Approximate search is pgvector's HNSW, not Chroma's HNSW or SPANN, so for large collections the
   last few of the top-k results can differ, the same way two runs of two different ANN indexes
   differ. Small collections are searched exactly.

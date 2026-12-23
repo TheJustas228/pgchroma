@@ -131,6 +131,12 @@ def _translate_errors():
         raise InvalidArgumentError(f"Invalid regex: {e.diag.message_primary}") from e
     except psycopg.errors.UndefinedTable as e:
         raise NotFoundError("Collection does not exist") from e
+    except psycopg.DataError as e:
+        if "NUL" in str(e) or "\\u0000" in str(e):
+            raise InvalidArgumentError(
+                "Postgres cannot store text that contains NUL (0x00) characters"
+            ) from e
+        raise InvalidArgumentError(f"Postgres rejected a value: {e}") from e
     except (psycopg.errors.DeadlockDetected, psycopg.errors.SerializationFailure) as e:
         raise WriteConflictError(f"{type(e).__name__}: {e}") from e
     except psycopg.Error as e:
@@ -203,6 +209,15 @@ def validate_metadata(metadata: Any, *, what: str = "metadata") -> dict | None:
     return metadata
 
 
+def check_count(name: str, value: Any) -> int | None:
+    """An optional non-negative 32-bit integer, the range Chroma accepts for limits."""
+    if value is None:
+        return None
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value < 2**32:
+        raise InvalidArgumentError(f"Expected {name} to be a non-negative int, got {value!r}")
+    return value
+
+
 def _check_lengths(ids: list, **fields: list | None) -> None:
     if not isinstance(ids, list) or not ids:
         raise InvalidArgumentError("Expected IDs to be a non-empty list")
@@ -210,6 +225,8 @@ def _check_lengths(ids: list, **fields: list | None) -> None:
         if not isinstance(i, str) or not i:
             raise InvalidArgumentError(f"Expected ID to be a non-empty str, got {i!r}")
     for name, value in fields.items():
+        if value is not None and not isinstance(value, list):
+            raise InvalidArgumentError(f"Expected {name} to be a list, got {value!r}")
         if value is not None and len(value) != len(ids):
             raise InvalidArgumentError(
                 f"Unequal lengths for fields: ids: {len(ids)}, {name}: {len(value)}"
@@ -234,7 +251,9 @@ def _check_optional_strings(name: str, values: list | None) -> None:
 
 
 def _check_include(include: list | None, allowed=INCLUDABLE) -> list:
-    include = list(include) if include is not None else []
+    if include is not None and not isinstance(include, list):
+        raise InvalidArgumentError(f"Expected include to be a list, got {include!r}")
+    include = list(include or [])
     for item in include:
         if item not in allowed:
             raise InvalidArgumentError(
@@ -877,6 +896,7 @@ class Store:
             raise InvalidArgumentError(
                 "You must provide either ids, where, or where_document to delete."
             )
+        limit = check_count("limit", limit)
         cond, params = self._filters(ids, where, where_document)
         async with self._tx() as conn:
             if limit is None:
@@ -888,7 +908,7 @@ class Store:
                     sql.SQL(
                         "DELETE FROM {t} WHERE id IN (SELECT id FROM {t} WHERE {c} ORDER BY seq LIMIT %s)"
                     ).format(t=coll.table, c=cond),
-                    [*params, int(limit)],
+                    [*params, limit],
                 )
             return cur.rowcount
 
@@ -925,10 +945,7 @@ class Store:
         include = _check_include(include)
         cond, params = self._filters(ids, where, where_document)
         cols = self._select_columns(include)
-        if limit is not None and (not isinstance(limit, int) or limit < 0):
-            raise InvalidArgumentError(f"Expected limit to be a non-negative int, got {limit!r}")
-        if offset is not None and (not isinstance(offset, int) or offset < 0):
-            raise InvalidArgumentError(f"Expected offset to be a non-negative int, got {offset!r}")
+        limit, offset = check_count("limit", limit), check_count("offset", offset)
         async with self._tx() as conn:
             rows = await (
                 await conn.execute(
