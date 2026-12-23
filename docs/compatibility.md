@@ -31,7 +31,8 @@ push (the core suite also runs on Postgres 15).
 - `delete(ids=[...])` returns the **exact** number of records deleted. Chroma returns
   `len(ids)` even for ids that do not exist.
 - `$regex` uses Postgres regular expressions instead of Rust's `regex` crate. Common syntax
-  (classes, anchors, alternation, `(?i)`) behaves the same; exotic features may not.
+  (classes, anchors, alternation, `\b`, `.`, named groups, leading `(?i)` / `(?m)` / `(?s)`)
+  behaves the same; Unicode classes such as `\p{L}` and flags inside a pattern are rejected.
 - Approximate search is pgvector's HNSW, not Chroma's HNSW or SPANN, so for large collections the
   last few of the top-k results can differ, the same way two runs of two different ANN indexes
   differ. Small collections are searched exactly.

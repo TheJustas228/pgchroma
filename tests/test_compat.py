@@ -478,3 +478,39 @@ def test_schema_distance_space(clients):
         return c._model.configuration_json["hnsw"], got["ids"], got["distances"]
 
     same(clients, run)
+
+
+REGEX_DOCS = ["the cat sat", "concatenate", "line one\nline two", "a.b", "foo_bar 42", "A1f", "x]"]
+
+
+@pytest.mark.parametrize("negate", [False, True])
+def test_regex_syntax(clients, negate):
+    patterns = [
+        r"\bcat\b",
+        r"\Bcat",
+        r"(?i)\bCAT\b",
+        r"one.line",
+        r"(?s)one.line",
+        r"one[^x]line",
+        r"^line two",
+        r"(?m)^line two",
+        r"(?m)one$",
+        r"(?mi)ONE$",
+        r"two\z",
+        r"\Athe",
+        r"a\.b",
+        r"a[.]b",
+        r"(?P<n>cat)e",
+        r"\x411",
+        r"[]]",
+        r"\d+$",
+    ]
+
+    def run(client):
+        c = new(client, "regex")
+        ids = [str(i) for i in range(len(REGEX_DOCS))]
+        c.add(ids=ids, embeddings=[[1.0, 2.0]] * len(ids), documents=REGEX_DOCS)
+        op = "$not_regex" if negate else "$regex"
+        return {p: c.get(where_document={op: p}, include=[])["ids"] for p in patterns}
+
+    same(clients, run)

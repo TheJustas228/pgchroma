@@ -157,3 +157,24 @@ def test_invalid_where_document_raises(where_document):
 def test_empty_filters_mean_no_filter():
     assert compile_where({}) == ("TRUE", [])
     assert compile_where_document({}) == ("TRUE", [])
+
+
+@pytest.mark.parametrize(
+    "pattern, expected",
+    [
+        (r"\bcat\b", r"\ycat\y"),
+        (r"\Bcat\z", r"\Ycat\Z"),
+        (r"a.b", r"a[^\n]b"),
+        (r"(?s)a.b", r"a.b"),
+        (r"(?im)^a.b", r"(?iw)^a[^\n]b"),
+        (r"[.\b]\.", r"[.\b]\."),
+        (r"[]a.].", r"[]a.][^\n]"),
+        (r"(?P<n>a)(?<m>b)(?:c)", r"(a)(b)(?:c)"),
+        (r"\\b", r"\\b"),
+        (r"\x41b\x{1F600}", r"\U00000041b\U0001F600"),
+    ],
+)
+def test_postgres_regex(pattern, expected):
+    from pgchroma.filters import postgres_regex
+
+    assert postgres_regex(pattern) == expected
