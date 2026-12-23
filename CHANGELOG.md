@@ -27,6 +27,8 @@
   below twice that) made every background index build fail, so large collections stayed on exact
   search. The index is now built with the nearest allowed values.
 - Fixed: HNSW settings of the wrong type and collection names ending in a line break were accepted.
+- Fixed: `pgchroma` commands dropped names in square brackets from error messages ("Collection
+  already exists in database" instead of "Collection [docs] already exists in database [prod]").
 
 ## 0.4.0 (2026-10-27)
 

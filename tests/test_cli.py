@@ -86,3 +86,20 @@ def test_serve_subprocess(database_url):
     finally:
         proc.terminate()
         proc.wait(timeout=10)
+
+
+def test_errors_keep_names_in_square_brackets(tmp_path, monkeypatch, capsys):
+    from pgchroma import export
+    from pgchroma.migrate import MigrationError
+
+    async def fail(*args, **kwargs):
+        raise MigrationError("Collection [docs] already exists in database [prod]")
+
+    monkeypatch.setattr(export, "export", fail)
+    monkeypatch.setattr(export.ChromaSource, "resolve_tenant", lambda self: _value("t"))
+    assert main(["export", "--from", "http://localhost:1", "--out", str(tmp_path)]) == 1
+    assert "Collection [docs] already exists in database [prod]" in capsys.readouterr().out
+
+
+async def _value(v):
+    return v
