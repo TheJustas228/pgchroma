@@ -382,3 +382,41 @@ async def test_record_deleted_during_a_search_is_left_out(pool, monkeypatch, ran
         payload["rank"] = {"$knn": {"query": [1, 0, 0]}}
     got = await search_api.search(store, ref, {"searches": [payload]})
     assert (got["ids"], got["documents"]) == ([["b"]], [["beta two"]])
+
+
+DENSE = {"$knn": {"query": [1, 0, 0]}}
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"rank": {"$val": "x"}},
+        {"rank": {"$knn": {"query": [1, 0, 0], "limit": "x"}}},
+        {"rank": {"$knn": {"query": [1, 0, 0], "limit": 0}}},
+        {"rank": {"$knn": {"query": [1, 0, 0], "default": "x"}}},
+        {"rank": {"$knn": {"query": [[1], [1, 2]]}}},
+        {"rank": {"$knn": {"query": ["a", "b", "c"]}}},
+        {"rank": {"$knn": {"query": [None, 1, 2]}}},
+        {"rank": DENSE, "limit": {"limit": "x"}},
+        {"rank": DENSE, "limit": {"offset": -1}},
+        {"limit": {"limit": -1}},
+        {"select": ["#score"]},
+        {"select": {"keys": [1]}},
+    ],
+)
+def test_malformed_searches_are_400(coll, pgchroma_server, payload):
+    import httpx
+
+    path = "/api/v2/tenants/default_tenant/databases/default_database/collections"
+    url = f"{pgchroma_server.url}{path}/{coll.id}/search"
+    r = httpx.post(url, json={"searches": [payload]})
+    assert (r.status_code, r.json()["error"]) == (400, "InvalidArgumentError"), r.text
+
+
+def test_overflowing_exp_ranks_last(coll):
+    from chromadb.execution.expression.operator import Exp, Mul, Val
+
+    rank = Exp(Mul([Knn(query=[1, 0, 0]), Val(1e6)]))
+    got = coll.search(Search().rank(rank).limit(10).select(K.SCORE))
+    assert got["ids"][0][0] == "a"
+    assert len(got["ids"][0]) == len(IDS)
