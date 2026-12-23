@@ -1,11 +1,11 @@
 ---
 title: Chroma Cloud alternatives after the shutdown
-description: Where to move a Chroma Cloud app before Nov 22, 2026 - self-hosted Chroma, Chroma's distributed deployment, Postgres with pgchroma, other Chroma-compatible servers, or a managed vector database - and what each one costs you.
+description: Where to move a Chroma Cloud app now that it has shut down - self-hosted Chroma, Chroma's distributed deployment, Postgres with pgchroma, other Chroma-compatible servers, or a managed vector database - and what each one costs you.
 ---
 
 # Chroma Cloud alternatives
 
-Chroma Cloud stops writes on November 22 and reads on December 22, 2026. There are five
+Chroma Cloud stopped serving reads on December 22, 2026 ([Chroma's notice](https://www.trychroma.com/cloud-wind-down)). There are five
 realistic places to go. The right one depends on two questions: do you want to keep your
 `chromadb` code, and do you use sparse vectors, BM25 or the Search API?
 

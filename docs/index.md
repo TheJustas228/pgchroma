@@ -21,9 +21,9 @@ you change the host, not the code.
 [Move off Chroma Cloud](migrate-from-chroma-cloud.md){ .md-button .md-button--primary }
 [Star on GitHub](https://github.com/TheJustas228/pgchroma){ .md-button }
 
-!!! warning "Chroma Cloud is shutting down"
-    Chroma Cloud stops accepting writes on **November 22, 2026** and stops serving reads on
-    **December 22, 2026** ([announcement](https://www.trychroma.com/cloud-wind-down)).
+!!! warning "Chroma Cloud has shut down"
+    By [Chroma's notice](https://www.trychroma.com/cloud-wind-down), Chroma Cloud stopped accepting
+    writes on December 7 and stopped serving reads on **December 22, 2026**.
     [Here is how to move your collections to Postgres.](migrate-from-chroma-cloud.md)
 
 <img alt="Terminal recording: pgchroma migrate copies three collections from a Chroma server into Postgres and verifies them, then answers a query from unchanged chromadb code" src="assets/demo.gif" width="100%">

@@ -1,13 +1,17 @@
 ---
 title: How to migrate off Chroma Cloud to Postgres
-description: Step-by-step guide to moving Chroma Cloud collections to Postgres + pgvector before Chroma Cloud stops writes on Nov 22 and reads on Dec 22, 2026, without rewriting your chromadb code.
+description: Step-by-step guide to moving Chroma Cloud collections to Postgres + pgvector, from an export or a running Chroma server, without rewriting your chromadb code.
 ---
 
 # How to migrate off Chroma Cloud
 
-Chroma Cloud stops accepting writes on **November 22, 2026** and stops serving reads on
-**December 22, 2026** ([Chroma's notice](https://www.trychroma.com/cloud-wind-down)). This guide
-moves every collection to Postgres with pgchroma and keeps your application code as it is.
+By [Chroma's notice](https://www.trychroma.com/cloud-wind-down), Chroma Cloud stopped accepting
+writes on December 7 and stopped serving reads on **December 22, 2026**. This guide moves every
+collection to Postgres with pgchroma and keeps your application code as it is.
+
+The commands below read from Chroma Cloud and work only as long as it answers your key. If you
+[exported your data](export-chroma-cloud.md), use `--from chroma-backup` instead of
+`--from-cloud`; for your own Chroma server, use `--from http://my-chroma:8000`.
 
 **What you need:** a Chroma Cloud API key, a Postgres database with the `vector` extension
 available (Supabase, Neon, RDS, Cloud SQL, Azure, Railway, or Docker), and Python 3.10+ with
@@ -30,8 +34,8 @@ uvx --from git+https://github.com/TheJustas228/pgchroma pgchroma migrate \
 This copies every database and collection your key can see: ids, embeddings, documents,
 metadata (including sparse vectors), URIs, collection metadata and configuration.
 
-- **Read-only on Chroma Cloud.** It never writes to the source, so it also works during the
-  read-only month (Nov 22 to Dec 22).
+- **Read-only on Chroma Cloud.** It never writes to the source, so it also works against a
+  read-only server.
 - **Resumable.** Progress is checkpointed in Postgres per batch. If the network drops, run the
   same command again; it continues where it stopped and never duplicates records.
 - **Quota-aware.** Rate limits are retried with backoff and batches shrink when Chroma Cloud
@@ -95,7 +99,7 @@ start the server with `--auth-token` and send it as the `x-chroma-token` header.
    that only grow. If your app also updates or deletes records, migrate into a fresh database
    (`--to-database prod-final`) during the pause instead.
 3. Check the verification table, switch reads and writes to pgchroma together, and keep Chroma
-   Cloud untouched until December 22 in case you need to compare.
+   Cloud or your export untouched in case you need to compare.
 
 ## Chroma Cloud's hosted embedding models
 
