@@ -32,6 +32,7 @@ from .config import (
     apply_schema,
     default_schema,
     merge_configuration,
+    merge_schema,
     normalize_configuration,
     validate_collection_name,
 )
@@ -515,7 +516,7 @@ class Store:
                 if taken:
                     raise DuplicateError(f"Collection [{new_name}] already exists")
             cfg = merge_configuration(ref.configuration, new_configuration)
-            schema = default_schema(cfg) if new_configuration else ref.schema
+            schema = merge_schema(ref.schema, cfg) if new_configuration else ref.schema
             await conn.execute(
                 "UPDATE collections SET name = %s, metadata = %s::jsonb, configuration = %s::jsonb, "
                 "schema = %s::jsonb, updated_at = now() WHERE id = %s",
