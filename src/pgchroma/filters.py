@@ -13,6 +13,7 @@ and use `%s` placeholders. Semantics follow Chroma 1.5 (see tests/test_filters.p
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 import orjson
@@ -214,6 +215,55 @@ def _where(where: Any) -> tuple[str, list]:
     return "(" + " AND ".join(f"COALESCE({s}, FALSE)" for s, _ in parts) + ")", params
 
 
+_LEADING_FLAGS = re.compile(r"\(\?([ims]+)\)")
+_NAMED_GROUP = re.compile(r"\(\?P?<[A-Za-z_][A-Za-z0-9_.\[\]]*>")
+_HEX_ESCAPE = re.compile(r"\\x(?:([0-9A-Fa-f]{2})|\{([0-9A-Fa-f]{1,8})\})")
+_ESCAPES = {"b": r"\y", "B": r"\Y", "z": r"\Z"}
+
+
+def postgres_regex(pattern: str) -> str:
+    """Rewrite Rust `regex` syntax (Chroma's) where Postgres reads the same text differently.
+
+    In Postgres `\\b` is a backspace, `.` matches a newline, and named groups and `\\z` are errors.
+    """
+    flags = ""
+    pos = 0
+    if m := _LEADING_FLAGS.match(pattern):
+        flags, pos = m[1], m.end()
+    # `i` ignores case; `w` lets ^ and $ match at line breaks without changing anything else.
+    options = ("i" if "i" in flags else "") + ("w" if "m" in flags else "")
+    out = [f"(?{options})" if options else ""]
+    in_class = False
+    while pos < len(pattern):
+        ch = pattern[pos]
+        if ch == "\\":
+            if m := _HEX_ESCAPE.match(pattern, pos):
+                out.append(f"\\U{int(m[1] or m[2], 16):08X}")
+                pos = m.end()
+                continue
+            escape = pattern[pos : pos + 2]
+            out.append(escape if in_class else _ESCAPES.get(escape[1:], escape))
+            pos += 2
+            continue
+        if in_class:
+            in_class = ch != "]"
+        elif ch == "[":
+            # A `]` right after `[` or `[^` is a literal.
+            start = re.compile(r"\[\^?\]?").match(pattern, pos)
+            out.append(start[0])
+            pos, in_class = start.end(), True
+            continue
+        elif ch == "(" and (m := _NAMED_GROUP.match(pattern, pos)):
+            out.append("(")
+            pos = m.end()
+            continue
+        elif ch == "." and "s" not in flags:
+            ch = r"[^\n]"
+        out.append(ch)
+        pos += 1
+    return "".join(out)
+
+
 def _document(wd: Any) -> tuple[str, list]:
     if not isinstance(wd, dict) or len(wd) != 1:
         raise InvalidArgumentError(
@@ -235,8 +285,8 @@ def _document(wd: Any) -> tuple[str, list]:
     if op == "$not_contains":
         return _negate(("(strpos(document, %s) > 0)", [value]))
     if op == "$regex":
-        return "(document ~ %s)", [value]
-    return _negate(("(document ~ %s)", [value]))
+        return "(document ~ %s)", [postgres_regex(value)]
+    return _negate(("(document ~ %s)", [postgres_regex(value)]))
 
 
 def compile_where(where: dict | None) -> tuple[str, list]:

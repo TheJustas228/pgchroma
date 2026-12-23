@@ -14,6 +14,8 @@
   with "deadlock detected". Records are now locked in id order, and a write that Postgres still
   aborts is retried.
 - Fixed: two concurrent renames to the same collection name answered 500 instead of 409.
+- Fixed: `$regex` / `$not_regex` read some patterns differently from Chroma: `\b` never matched a
+  word boundary, `.` matched line breaks, and `\z` and named groups were rejected.
 
 ## 0.4.0 (2026-10-27)
 
