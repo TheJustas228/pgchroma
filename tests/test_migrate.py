@@ -344,3 +344,31 @@ async def test_migrate_rewrites_hosted_embedding_function_on_request(real_chroma
     assert got["configuration_json"]["embedding_function"]["name"] == "sentence_transformer"
     assert got["configuration_json"]["hnsw"]["space"] == "cosine"
     assert any("Qwen/Qwen3-Embedding-0.6B" in w for w in report.collections[0].warnings)
+
+
+def test_localize_splade_with_fastembed():
+    from chromadb.utils.embedding_functions.schemas import validate_config_schema
+
+    from pgchroma.migrate import localize_embedding_functions
+
+    cfg, schema, notes = localize_embedding_functions(
+        {"embedding_function": QWEN}, SPLADE_SCHEMA, "fastembed"
+    )
+    # fastembed only replaces the sparse model; Qwen has no ONNX build there.
+    assert cfg["embedding_function"]["name"] == "sentence_transformer"
+    index = schema["keys"]["splade"]["sparse_vector"]["sparse_vector_index"]["config"]
+    ef = index["embedding_function"]
+    assert ef == {
+        "type": "known",
+        "name": "fastembed_sparse",
+        "config": {
+            "model_name": "prithivida/Splade_PP_en_v1",
+            "task": "document",
+            "query_config": {"task": "document"},
+            "kwargs": {},
+        },
+    }
+    validate_config_schema(ef["config"], "fastembed_sparse")
+    assert "pip install fastembed" in notes[1]
+    with pytest.raises(ValueError, match="unknown runtime"):
+        localize_embedding_functions(cfg, schema, "torch")

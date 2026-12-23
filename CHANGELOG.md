@@ -34,6 +34,8 @@
 - Fixed: `pgchroma doctor` said large collections get their index "on next write" (it is the next
   search) and showed an unfinished index as ready. `doctor` and `migrate` now also follow
   `PGCHROMA_INDEX_THRESHOLD`.
+- Added: `pgchroma migrate --local-embedding-functions fastembed` runs `chroma-cloud-splade`'s model
+  through fastembed (ONNX) instead of sentence-transformers, without installing PyTorch.
 
 ## 0.4.0 (2026-10-27)
 

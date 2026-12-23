@@ -107,6 +107,18 @@ LOCAL_SPLADE = {
         "kwargs": {},
     },
 }
+# The same model on ONNX. Its vectors match sentence-transformers' and the install has no PyTorch.
+LOCAL_SPLADE_FASTEMBED = {
+    "type": "known",
+    "name": "fastembed_sparse",
+    "config": {
+        "model_name": "prithivida/Splade_PP_en_v1",
+        "task": "document",
+        "query_config": {"task": "document"},
+        "kwargs": {},
+    },
+}
+RUNTIMES = ("sentence-transformers", "fastembed")
 _LOCAL = {
     "chroma-cloud-qwen": LOCAL_QWEN,
     "chroma_cloud_qwen": LOCAL_QWEN,
@@ -130,30 +142,40 @@ def _embedding_functions(node: Any) -> list[dict]:
     return found
 
 
-def _replace_hosted(node: Any) -> Any:
+def _local_function(name: str, runtime: str) -> dict:
+    local = _LOCAL[name]
+    if local is LOCAL_SPLADE and runtime == "fastembed":
+        local = LOCAL_SPLADE_FASTEMBED
+    return copy.deepcopy(local)
+
+
+def _replace_hosted(node: Any, runtime: str) -> Any:
     if isinstance(node, list):
-        return [_replace_hosted(item) for item in node]
+        return [_replace_hosted(item, runtime) for item in node]
     if not isinstance(node, dict):
         return node
     out = {}
     for key, value in node.items():
         if key == "embedding_function" and isinstance(value, dict) and value.get("name") in _LOCAL:
-            out[key] = copy.deepcopy(_LOCAL[value["name"]])
+            out[key] = _local_function(value["name"], runtime)
         else:
-            out[key] = _replace_hosted(value)
+            out[key] = _replace_hosted(value, runtime)
     return out
 
 
 def localize_embedding_functions(
-    configuration: dict | None, schema: dict | None
+    configuration: dict | None, schema: dict | None, runtime: str = "sentence-transformers"
 ) -> tuple[dict | None, dict | None, list[str]]:
     """Swap Chroma Cloud's hosted embedding functions for the same open models run locally.
 
     `chroma-cloud-qwen` is Qwen/Qwen3-Embedding-0.6B and `chroma-cloud-splade` is
     prithivida/Splade_PP_en_v1 (see chromadb's ChromaCloud*EmbeddingFunction). Stored embeddings
     are untouched; this only changes what the client uses for new documents and query text.
+    `runtime` picks what runs SPLADE; Qwen always uses sentence-transformers.
     Returns the new configuration and schema, with a note for every function replaced.
     """
+    if runtime not in RUNTIMES:
+        raise ValueError(f"unknown runtime {runtime!r}: expected one of {', '.join(RUNTIMES)}")
     hosted = {
         ef["name"].replace("_", "-"): ef
         for ef in _embedding_functions(configuration) + _embedding_functions(schema)
@@ -174,12 +196,11 @@ def localize_embedding_functions(
     if "chroma-cloud-splade" in hosted:
         notes.append(
             "sparse embedding function chroma-cloud-splade replaced with the same open model run "
-            "locally (prithivida/Splade_PP_en_v1 via sentence-transformers; "
-            "`pip install sentence-transformers`)"
+            f"locally (prithivida/Splade_PP_en_v1 via {runtime}; `pip install {runtime}`)"
         )
     if not notes:
         return configuration, schema, []
-    return _replace_hosted(configuration), _replace_hosted(schema), notes
+    return _replace_hosted(configuration, runtime), _replace_hosted(schema, runtime), notes
 
 
 def hosted_embedding_functions(collection: dict) -> list[str]:
@@ -266,14 +287,15 @@ async def _copy_collection(
     batch_size: int,
     progress: Progress | None,
     build_indexes: bool = True,
-    local_embedding_functions: bool = False,
+    local_embedding_functions: bool | str = False,
 ) -> CollectionReport:
     started = time.monotonic()
     report = CollectionReport(coll["name"], database, to_db)
     configuration, schema = coll.get("configuration_json"), coll.get("schema")
     notes = []
     if local_embedding_functions:
-        configuration, schema, notes = localize_embedding_functions(configuration, schema)
+        runtime = RUNTIMES[0] if local_embedding_functions is True else local_embedding_functions
+        configuration, schema, notes = localize_embedding_functions(configuration, schema, runtime)
         report.warnings.extend(notes)
     if not notes:
         for ef in hosted_embedding_functions(coll):
@@ -377,7 +399,7 @@ async def migrate(
     concurrency: int = 4,
     progress: Progress | None = None,
     build_indexes: bool = True,
-    local_embedding_functions: bool = False,
+    local_embedding_functions: bool | str = False,
 ) -> MigrationReport:
     tenant = await source.resolve_tenant()
     jobs = await _jobs(source, databases, collections)

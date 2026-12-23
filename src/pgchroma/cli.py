@@ -532,8 +532,12 @@ def build_parser() -> argparse.ArgumentParser:
     m.add_argument("--no-verify", action="store_true", help="skip verification")
     m.add_argument(
         "--local-embedding-functions",
-        action="store_true",
-        help="replace Chroma Cloud's hosted chroma-cloud-qwen with the same open model run locally",
+        nargs="?",
+        const="sentence-transformers",
+        choices=("sentence-transformers", "fastembed"),
+        help="replace Chroma Cloud's hosted chroma-cloud-qwen and chroma-cloud-splade with the "
+        "same open models run locally; 'fastembed' runs SPLADE without PyTorch "
+        "(default when the flag has no value: sentence-transformers)",
     )
     m.set_defaults(fn=cmd_migrate)
 
