@@ -48,8 +48,7 @@ Qwen *task* (such as `nl_to_code`), queries need an instruction prefix:
 [`examples/local_qwen_embeddings.py`](https://github.com/TheJustas228/pgchroma/blob/main/examples/local_qwen_embeddings.py)
 shows how.
 
-## Check before December 22
+## Check on your data
 
-Run a few of your own queries on Chroma Cloud and on pgchroma while Chroma Cloud still answers,
-and compare the top results. The models are the same, but the runtime differs, so confirm it on
-your data.
+Run a few of your own queries and compare the top results with ones you know from Chroma Cloud,
+such as saved results or logs. The models are the same, but the runtime differs.

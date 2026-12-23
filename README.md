@@ -16,11 +16,11 @@ Railway, or the Postgres on your laptop.
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Docs](https://img.shields.io/badge/docs-thejustas228.github.io%2Fpgchroma-indigo)](https://thejustas228.github.io/pgchroma/)
 
-> **Leaving Chroma Cloud?** Chroma Cloud stops accepting writes on **November 22, 2026** and
-> stops serving reads on **December 22, 2026**
-> ([announcement](https://www.trychroma.com/cloud-wind-down)). `pgchroma migrate` copies
-> your collections into Postgres, verifies them, and your code keeps working with a one-line
-> change. [Jump to the migration guide.](#move-off-chroma-cloud-in-three-commands) Not sure
+> **Leaving Chroma Cloud?** By [Chroma's notice](https://www.trychroma.com/cloud-wind-down), Chroma
+> Cloud stopped accepting writes on December 7 and stopped serving reads on **December 22, 2026**.
+> If you exported your data or run your own Chroma, `pgchroma migrate` copies your collections
+> into Postgres, verifies them, and your code keeps working with a one-line change. If your data
+> is still only in Chroma Cloud, try `pgchroma export` now and contact Chroma's support. [Jump to the migration guide.](#move-off-chroma-cloud-in-three-commands) Not sure
 > where to go yet? [`pgchroma export` saves everything to files first.](#back-up-first-decide-later)
 
 <img alt="Terminal recording: pgchroma migrate copies three collections (16,200 records) from a Chroma server into Postgres and verifies them, then pgchroma serve answers a query from unchanged chromadb code" src="docs/assets/demo.gif" width="100%">
@@ -151,8 +151,7 @@ Next: start the server (pgchroma serve) and point your client at it:
 
 Details that matter:
 
-- **It only reads from the source**, so it also works during Chroma Cloud's read-only month
-  (Nov 22 – Dec 22).
+- **It only reads from the source**, so it also works against a read-only server.
 - **Resumable.** Progress is checkpointed per batch in Postgres. If the network drops, run the
   same command again; it continues where it stopped and never duplicates records.
 - **Verified.** Counts, a random sample of records (ids, embeddings, documents, metadata, uris)
@@ -170,8 +169,9 @@ Details that matter:
 
 ### Back up first, decide later
 
-Not ready to pick a new home? Save everything to files while Chroma Cloud still serves reads
-(no database needed), and load it wherever you like later:
+Not ready to pick a new home? Save everything to files (no database needed) and load it
+wherever you like later. For your own Chroma server, use `--from http://my-chroma:8000`. Chroma
+Cloud works only as long as it still answers your key:
 
 ```bash
 uvx --from git+https://github.com/TheJustas228/pgchroma pgchroma export \

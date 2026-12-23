@@ -1,14 +1,14 @@
 ---
-title: Export your Chroma Cloud data to files before it shuts down
-description: Back up every Chroma Cloud collection (ids, embeddings, documents, metadata) to JSON Lines files with one command, before Chroma Cloud stops serving reads on December 22, 2026. Works during the read-only month.
+title: Export your Chroma collections to files
+description: Back up every collection of a Chroma server (ids, embeddings, documents, metadata) to JSON Lines files with one command. Read-only and resumable.
 ---
 
 # Export your Chroma Cloud data to files
 
-Chroma Cloud stops accepting writes on **November 22, 2026** and stops serving reads on
-**December 22, 2026** ([Chroma's notice](https://www.trychroma.com/cloud-wind-down)). After
-that, whatever is still only in Chroma Cloud is gone. If you haven't decided where your vectors
-should live yet, save them to files now and decide later.
+By [Chroma's notice](https://www.trychroma.com/cloud-wind-down), Chroma Cloud stopped serving reads
+on **December 22, 2026**. If your data is still only there, try the export below right away: it
+works as long as Chroma Cloud answers your key. If it doesn't, contact Chroma's support. The same
+command backs up a self-hosted Chroma with `--from http://my-chroma:8000`.
 
 ```bash
 export CHROMA_API_KEY="ck-..."
@@ -23,8 +23,7 @@ No database, no account, nothing else.
 - **Everything in the account:** every database and collection the API key can see, with ids,
   embeddings, documents, metadata and uris. Pick some with `--database` and `--collection`
   (both repeatable).
-- **Read-only:** it only reads from Chroma Cloud, so it also works between November 22 and
-  December 22, when Chroma Cloud is read-only.
+- **Read-only:** it never writes to the source, so it also works against a read-only server.
 - **Resumable:** if the network drops or you stop it, run the same command again. It keeps what
   it saved, drops a half-written last line, and continues where it stopped.
 - **Self-hosted Chroma too:** `--from http://my-chroma:8000` instead of `--from-cloud`.
