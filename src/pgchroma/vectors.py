@@ -39,8 +39,10 @@ def decode_embeddings(items: list | None) -> np.ndarray | None:
     if not items:
         return np.zeros((0, 0), dtype=np.float32)
     rows = [_one(i) for i in items]
-    dims = {r.shape[0] if r.ndim == 1 else -1 for r in rows}
-    if len(dims) != 1 or -1 in dims:
+    if any(r.ndim != 1 for r in rows):
+        raise InvalidArgumentError("Expected each embedding to be a flat list of numbers")
+    dims = {r.shape[0] for r in rows}
+    if len(dims) != 1:
         dims_list = [r.shape[0] for r in rows]
         raise InvalidArgumentError(
             f"Collection expecting embedding with dimension of {dims_list[0]}, got {next(d for d in dims_list if d != dims_list[0])}"

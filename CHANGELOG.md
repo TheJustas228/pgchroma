@@ -16,6 +16,9 @@
 - Fixed: two concurrent renames to the same collection name answered 500 instead of 409.
 - Fixed: `$regex` / `$not_regex` read some patterns differently from Chroma: `\b` never matched a
   word boundary, `.` matched line breaks, and `\z` and named groups were rejected.
+- Fixed: malformed `add`, `get`, `query` and `delete` requests (wrong types, negative limits, NUL
+  characters, nested embeddings, integers beyond 64 bits) answered 500; they now answer 400 with
+  the reason, so clients no longer retry them.
 
 ## 0.4.0 (2026-10-27)
 
