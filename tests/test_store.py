@@ -339,3 +339,22 @@ async def test_too_many_dimensions_is_an_invalid_argument(store):
     c = await make(store)
     with pytest.raises(InvalidArgumentError, match="16000"):
         await store.add(c, ["big"], np.zeros((1, 16001), dtype=np.float32), None, None, None)
+
+
+def vector_schema(**config):
+    index = {"float_list": {"vector_index": {"enabled": True, "config": config}}}
+    return {"defaults": {}, "keys": {"#embedding": index}}
+
+
+async def test_schema_sets_space_and_hnsw_settings(store):
+    schema = vector_schema(space="cosine", hnsw={"ef_search": 33})
+    # The client sends its default configuration (l2) next to a Schema.
+    c = await store.create_collection(T, D, "docs", None, {"hnsw": {"space": "l2"}}, schema, False)
+    assert c["configuration_json"]["hnsw"]["space"] == "cosine"
+    assert c["configuration_json"]["hnsw"]["ef_search"] == 33
+    ref = await store.collection(T, D, c["id"])
+    await store.add(ref, ["far", "near"], emb([[0, 1], [100, 1]]), None, None, None)
+    got = await store.query(ref, emb([[1, 0]]), 2, None, None, None, ["distances"])
+    assert got["ids"] == [["near", "far"]]
+    with pytest.raises(InvalidArgumentError, match="space"):
+        await store.create_collection(T, D, "both", None, {"hnsw": {"space": "ip"}}, schema, False)

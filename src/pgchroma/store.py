@@ -29,6 +29,7 @@ from psycopg import sql
 from psycopg_pool import AsyncConnectionPool
 
 from .config import (
+    apply_schema,
     default_schema,
     merge_configuration,
     normalize_configuration,
@@ -403,6 +404,7 @@ class Store:
         cfg = normalize_configuration(configuration, metadata)
         if schema is not None and not isinstance(schema, dict):
             raise InvalidArgumentError("Expected schema to be an object")
+        cfg = apply_schema(cfg, schema)
         schema = schema or default_schema(cfg)
         async with self._tx() as conn:
             db_id = await self._database_id(conn, tenant, database)

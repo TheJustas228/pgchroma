@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: a distance space, HNSW settings or embedding function given in a `Schema` were stored but
+  not used, so a collection created with `VectorIndexConfig(space="cosine")` was searched with
+  `l2`. New collections use the schema's settings, like Chroma. Collections created that way
+  before keep `l2`: recreate them to change the space.
+
 ## 0.4.0 (2026-10-27)
 
 - Added: `pgchroma export` saves collections from Chroma Cloud, a self-hosted Chroma or a
