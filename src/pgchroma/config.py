@@ -109,6 +109,28 @@ def merge_configuration(stored: dict, new: dict | None) -> dict:
     return merged
 
 
+def merge_schema(schema: dict | None, configuration: dict) -> dict:
+    """The stored schema with the configuration's vector index settings, and the rest untouched
+    (sparse indexes and their BM25 flag live only here)."""
+    fresh = default_schema(configuration)
+    if not schema:
+        return fresh
+    merged = copy.deepcopy(schema)
+    for path in (("defaults",), ("keys", "#embedding")):
+        node, new = merged, fresh
+        for key in path:
+            node, new = node.get(key) or {}, new[key]
+        config = ((node.get("float_list") or {}).get("vector_index") or {}).get("config")
+        if not isinstance(config, dict):
+            continue
+        new_config = new["float_list"]["vector_index"]["config"]
+        settings = {k: configuration["hnsw"][k] for k in HNSW_DEFAULTS}
+        config["hnsw"] = {**new_config["hnsw"], **(config.get("hnsw") or {}), **settings}
+        if "embedding_function" in new_config:
+            config["embedding_function"] = new_config["embedding_function"]
+    return merged
+
+
 def _schema_hnsw(hnsw: dict) -> dict:
     return {
         "ef_construction": hnsw["ef_construction"],

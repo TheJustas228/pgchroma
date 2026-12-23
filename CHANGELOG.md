@@ -6,6 +6,8 @@
   not used, so a collection created with `VectorIndexConfig(space="cosine")` was searched with
   `l2`. New collections use the schema's settings, like Chroma. Collections created that way
   before keep `l2`: recreate them to change the space.
+- Fixed: `collection.modify(configuration=...)` replaced the collection's schema with the default
+  one, which turned off BM25 weighting for its sparse vectors.
 
 ## 0.4.0 (2026-10-27)
 

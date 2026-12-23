@@ -358,3 +358,16 @@ async def test_schema_sets_space_and_hnsw_settings(store):
     assert got["ids"] == [["near", "far"]]
     with pytest.raises(InvalidArgumentError, match="space"):
         await store.create_collection(T, D, "both", None, {"hnsw": {"space": "ip"}}, schema, False)
+
+
+async def test_modifying_the_configuration_keeps_the_sparse_index_schema(store):
+    schema = vector_schema(space="cosine", hnsw={"ef_search": 33, "num_threads": 4})
+    sparse = {"sparse_vector": {"sparse_vector_index": {"enabled": True, "config": {"bm25": True}}}}
+    schema["keys"]["bm25"] = sparse
+    c = await store.create_collection(T, D, "docs", None, None, schema, False)
+    await store.update_collection(T, D, c["id"], None, None, {"hnsw": {"ef_search": 77}})
+    got = await store.get_collection(T, D, "docs")
+    assert got["schema"]["keys"]["bm25"] == sparse
+    vector = got["schema"]["keys"]["#embedding"]["float_list"]["vector_index"]["config"]
+    assert (vector["space"], vector["hnsw"]["ef_search"]) == ("cosine", 77)
+    assert vector["hnsw"]["num_threads"] == 4
