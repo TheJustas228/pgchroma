@@ -19,6 +19,8 @@
 - Fixed: malformed `add`, `get`, `query` and `delete` requests (wrong types, negative limits, NUL
   characters, nested embeddings, integers beyond 64 bits) answered 500; they now answer 400 with
   the reason, so clients no longer retry them.
+- Fixed: malformed Search API payloads answered 500 instead of 400, a negative offset returned the
+  wrong records, and a rank whose `exp()` overflowed failed the whole search.
 
 ## 0.4.0 (2026-10-27)
 

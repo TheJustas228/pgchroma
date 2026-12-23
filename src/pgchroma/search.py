@@ -19,10 +19,24 @@ from psycopg import sql
 
 from .errors import InvalidArgumentError, NotSupportedError
 from .filters import compile_search_filter
-from .store import CollectionRef, Store, _as_array
+from .store import CollectionRef, Store, _as_array, check_count
+from .vectors import decode_embeddings
 
 EMBEDDING_KEY = "#embedding"
 _SPECIAL_SELECT = {"#document", "#embedding", "#metadata", "#score", "#id"}
+
+
+def _number(name: str, value: Any) -> float:
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        raise InvalidArgumentError(f"Expected {name} to be a number, got {value!r}")
+    return float(value)
+
+
+def _exp(value: float) -> float:
+    try:
+        return math.exp(value)
+    except OverflowError:
+        return math.inf
 
 
 class _Knn:
@@ -35,17 +49,19 @@ class _Knn:
         if self.key == EMBEDDING_KEY:
             if not isinstance(query, list):
                 raise InvalidArgumentError("Knn over #embedding expects a dense query vector")
-            self.query = np.asarray([query], dtype=np.float32)
+            self.query = decode_embeddings([query])
         elif not isinstance(self.key, str) or self.key.startswith("#"):
             raise InvalidArgumentError(
                 f"Knn key must be #embedding or a metadata field, got {self.key!r}"
             )
         else:
             self.sparse = _sparse_query(query)
-        self.limit = int(spec.get("limit", 16))
-        if self.limit < 1:
+        self.limit = check_count("Knn limit", spec.get("limit", 16))
+        if not self.limit:
             raise InvalidArgumentError("Knn limit must be at least 1")
         self.default = spec.get("default")
+        if self.default is not None:
+            self.default = _number("Knn default", self.default)
         self.return_rank = bool(spec.get("return_rank", False))
         self.scores: dict[str, float] = {}
 
@@ -88,7 +104,7 @@ def _compile_rank(node: Any, knns: list[_Knn]) -> Callable[[str], float | None]:
         knns.append(knn)
         return lambda rid: knn.scores.get(rid, knn.default)
     if op == "$val":
-        value = float(arg)
+        value = _number("$val", arg)
         return lambda rid: value
     if op in ("$sum", "$mul", "$max", "$min"):
         if not isinstance(arg, list) or not arg:
@@ -117,9 +133,7 @@ def _compile_rank(node: Any, knns: list[_Knn]) -> Callable[[str], float | None]:
         return binary
     if op in ("$abs", "$exp", "$log"):
         inner = _compile_rank(arg, knns)
-        fn = {"$abs": abs, "$exp": math.exp, "$log": lambda v: math.log(v) if v > 0 else -math.inf}[
-            op
-        ]
+        fn = {"$abs": abs, "$exp": _exp, "$log": lambda v: math.log(v) if v > 0 else -math.inf}[op]
         return lambda rid: None if (v := inner(rid)) is None else fn(v)
     raise NotSupportedError(f"Rank operator {op} is not supported by pgchroma")
 
@@ -200,9 +214,18 @@ def _parse_limit(spec: Any) -> tuple[int, int | None]:
         return 0, None
     if not isinstance(spec, dict):
         raise InvalidArgumentError(f"Invalid limit: {spec!r}")
-    offset = int(spec.get("offset") or 0)
-    limit = spec.get("limit")
-    return offset, None if limit is None else int(limit)
+    return check_count("offset", spec.get("offset")) or 0, check_count("limit", spec.get("limit"))
+
+
+def _parse_select(spec: Any) -> list[str]:
+    keys = (spec or {}).get("keys") if isinstance(spec or {}, dict) else spec
+    if keys is None:
+        return []
+    if not isinstance(spec, dict) or not isinstance(keys, list):
+        raise InvalidArgumentError(f"Invalid select: {spec!r}")
+    if not all(isinstance(k, str) for k in keys):
+        raise InvalidArgumentError("select keys must be strings")
+    return keys
 
 
 async def _fetch(store: Store, coll: CollectionRef, ids: list[str]) -> dict[str, tuple]:
@@ -228,7 +251,7 @@ async def _one(store: Store, coll: CollectionRef, payload: dict) -> dict:
     cond_sql, params = compile_search_filter(payload.get("filter"))
     cond = sql.SQL(cond_sql)
     offset, limit = _parse_limit(payload.get("limit"))
-    keys = list((payload.get("select") or {}).get("keys") or [])
+    keys = _parse_select(payload.get("select"))
 
     knns: list[_Knn] = []
     rank = payload.get("rank")
