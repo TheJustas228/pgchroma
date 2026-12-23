@@ -10,6 +10,9 @@
   one, which turned off BM25 weighting for its sparse vectors.
 - Fixed: a search failed with an internal error when one of its results was deleted while it ran.
   Ranked searches also need one database round trip less.
+- Fixed: concurrent `upsert` / `update` calls that touch the same ids in a different order failed
+  with "deadlock detected". Records are now locked in id order, and a write that Postgres still
+  aborts is retried.
 
 ## 0.4.0 (2026-10-27)
 

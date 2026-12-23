@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import logging
 import math
+import random
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -37,7 +39,14 @@ from .config import (
     validate_collection_name,
 )
 from .db import PgInfo, use_schema
-from .errors import ChromaError, DuplicateError, InternalError, InvalidArgumentError, NotFoundError
+from .errors import (
+    ChromaError,
+    DuplicateError,
+    InternalError,
+    InvalidArgumentError,
+    NotFoundError,
+    WriteConflictError,
+)
 from .filters import compile_where, compile_where_document
 from .indexing import ensure_index, index_plan
 
@@ -122,8 +131,29 @@ def _translate_errors():
         raise InvalidArgumentError(f"Invalid regex: {e.diag.message_primary}") from e
     except psycopg.errors.UndefinedTable as e:
         raise NotFoundError("Collection does not exist") from e
+    except (psycopg.errors.DeadlockDetected, psycopg.errors.SerializationFailure) as e:
+        raise WriteConflictError(f"{type(e).__name__}: {e}") from e
     except psycopg.Error as e:
         raise InternalError(f"{type(e).__name__}: {e}") from e
+
+
+def _retry_conflicts(write):
+    """Run a record write again when Postgres picked it as a deadlock victim."""
+
+    @functools.wraps(write)
+    async def run(self, coll, *args, **kwargs):
+        dimension = coll.dimension
+        for attempt in range(5):
+            try:
+                return await write(self, coll, *args, **kwargs)
+            except WriteConflictError:
+                # The rollback also undid a dimension this write may have fixed.
+                coll.dimension = dimension
+                if attempt == 4:
+                    raise
+                await asyncio.sleep(random.random() * 0.05 * 2**attempt)
+
+    return run
 
 
 # ---------------------------------------------------------------- validation
@@ -630,6 +660,18 @@ class Store:
         _check_optional_strings("document", documents)
         _check_optional_strings("uri", uris)
 
+    async def _lock_records(self, conn, coll: CollectionRef, ids: list[str]) -> None:
+        """Lock existing records in id order, so overlapping writes queue up instead of deadlocking."""
+        if len(ids) > 1:
+            await conn.execute(
+                sql.SQL(
+                    "SELECT count(*) FROM (SELECT 1 FROM {} WHERE id = ANY(%s) "
+                    "ORDER BY id FOR NO KEY UPDATE) s"
+                ).format(coll.table),
+                (ids,),
+            )
+
+    @_retry_conflicts
     async def add(self, coll, ids, embeddings, metadatas, documents, uris) -> None:
         self._prepare_write(ids, embeddings, metadatas, documents, uris, need_embeddings=True)
         metas = _dump_metadatas(metadatas, len(ids), strip_nulls=True)
@@ -652,12 +694,14 @@ class Store:
                 ),
             )
 
+    @_retry_conflicts
     async def upsert(self, coll, ids, embeddings, metadatas, documents, uris) -> None:
         self._prepare_write(ids, embeddings, metadatas, documents, uris, need_embeddings=True)
         # Keep nulls: on conflict they delete keys; for fresh rows they are stripped below.
         metas = _dump_metadatas(metadatas, len(ids), strip_nulls=False)
         async with self._tx() as conn:
             await self._fix_dimension(conn, coll, embeddings.shape[1])
+            await self._lock_records(conn, coll, ids)
             cur = await conn.execute(
                 sql.SQL(
                     "INSERT INTO {} AS r (id, embedding, document, metadata, uri) "
@@ -689,6 +733,7 @@ class Store:
                         (fresh,),
                     )
 
+    @_retry_conflicts
     async def update(self, coll, ids, embeddings, metadatas, documents, uris) -> None:
         self._prepare_write(ids, embeddings, metadatas, documents, uris, need_embeddings=False)
         metas = _dump_metadatas(metadatas, len(ids), strip_nulls=False)
@@ -696,6 +741,7 @@ class Store:
         async with self._tx() as conn:
             if embeddings is not None:
                 await self._fix_dimension(conn, coll, embeddings.shape[1])
+            await self._lock_records(conn, coll, ids)
             await conn.execute(
                 sql.SQL(
                     "UPDATE {} AS r SET embedding = COALESCE(s.embedding, r.embedding), "
@@ -820,6 +866,7 @@ class Store:
             params.append(ids)
         return sql.SQL(" AND ").join(sql.SQL("({})").format(p) for p in parts), params
 
+    @_retry_conflicts
     async def delete(self, coll, ids, where, where_document, limit) -> int:
         if ids is None and not where and not where_document:
             raise InvalidArgumentError(

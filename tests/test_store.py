@@ -371,3 +371,37 @@ async def test_modifying_the_configuration_keeps_the_sparse_index_schema(store):
     vector = got["schema"]["keys"]["#embedding"]["float_list"]["vector_index"]["config"]
     assert (vector["space"], vector["hnsw"]["ef_search"]) == ("cosine", 77)
     assert vector["hnsw"]["num_threads"] == 4
+
+
+async def test_overlapping_writes_in_opposite_order_do_not_deadlock(store):
+    ref = await make(store)
+    ids = [str(i) for i in range(300)]
+    vectors = emb([[1, 2]] * len(ids))
+
+    async def write(i):
+        order = ids[::-1] if i % 2 else ids
+        for _ in range(3):
+            await store.upsert(ref, order, vectors, None, None, None)
+            await store.update(ref, order, None, None, ["x"] * len(ids), None)
+
+    await asyncio.gather(*(write(i) for i in range(6)))
+    assert await store.count(ref) == len(ids)
+
+
+async def test_write_is_retried_after_a_deadlock(store, monkeypatch):
+    from psycopg.errors import DeadlockDetected
+
+    ref = await make(store)
+    fix, calls = store._fix_dimension, []
+
+    async def fail_once(conn, coll, dim):
+        await fix(conn, coll, dim)
+        calls.append(coll.dimension)
+        if len(calls) == 1:
+            raise DeadlockDetected("deadlock detected")
+
+    monkeypatch.setattr(store, "_fix_dimension", fail_once)
+    await store.add(ref, ["a"], emb([[1, 2]]), None, None, None)
+    assert len(calls) == 2
+    # The first attempt was rolled back, so the retry has to fix the dimension again.
+    assert (await store.get_collection(T, D, "docs"))["dimension"] == 2
