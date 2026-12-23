@@ -120,7 +120,8 @@ async def _open_store(database_url: str, schema: str):
 
     pool = await open_pool(database_url, schema, min_size=1, max_size=8)
     info = await bootstrap(pool, schema)
-    return Store(pool, info)
+    threshold = int(os.environ.get("PGCHROMA_INDEX_THRESHOLD", "10000"))
+    return Store(pool, info, index_threshold=threshold)
 
 
 # ----------------------------------------------------------------- serve
@@ -433,21 +434,21 @@ async def _doctor(args) -> int:
             for cid, name, tenant, db, dim, space in rows:
                 t = f"c_{cid.hex}"
                 n = (await (await conn.execute(f'SELECT count(*) FROM "{t}"')).fetchone())[0]
-                has_index = (
-                    await (
-                        await conn.execute(
-                            "SELECT 1 FROM pg_class WHERE relname = %s AND relnamespace = current_schema()::regnamespace",
-                            (index_name(t),),
-                        )
-                    ).fetchone()
-                ) is not None
+                index = await (
+                    await conn.execute(
+                        "SELECT i.indisvalid FROM pg_index i JOIN pg_class c "
+                        "ON c.oid = i.indexrelid WHERE c.relname = %s "
+                        "AND c.relnamespace = current_schema()::regnamespace",
+                        (index_name(t),),
+                    )
+                ).fetchone()
                 plan = index_plan(dim, space, info)
-                if has_index:
-                    idx = "hnsw"
+                if index is not None:
+                    idx = "hnsw" if index[0] else "[yellow]building, or failed and retried[/]"
                 elif plan is None and dim:
                     idx = "exact only"
                 elif n >= store.index_threshold:
-                    idx = "[yellow]pending (built on next write)[/]"
+                    idx = "[yellow]pending (built on the next search)[/]"
                 else:
                     idx = "exact (small)"
                 details.append((f"{tenant}/{db}/{name}", n, dim, space, idx))
