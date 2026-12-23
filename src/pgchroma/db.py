@@ -18,6 +18,10 @@ from psycopg_pool import AsyncConnectionPool
 _SCHEMA_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
 
 
+class DatabaseSetupError(RuntimeError):
+    """The database cannot hold pgchroma's tables; the message says what to do."""
+
+
 @dataclass(frozen=True)
 class PgInfo:
     server_version: int
@@ -76,7 +80,7 @@ async def _prepare_database(database_url: str, schema: str) -> str:
             try:
                 await conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
             except psycopg.Error as e:
-                raise RuntimeError(
+                raise DatabaseSetupError(
                     "pgvector is not installed in this database and could not be created "
                     f"({e}). Run `CREATE EXTENSION vector;` as a superuser, or enable the "
                     "'vector' extension in your provider's dashboard."
