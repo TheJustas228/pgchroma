@@ -45,6 +45,10 @@ class InternalError(ChromaError):
     error_name = "InternalError"
 
 
+class WriteConflictError(InternalError):
+    """Postgres aborted the transaction because of a concurrent one; trying again is safe."""
+
+
 class NotSupportedError(ChromaError):
     status_code = 501
     error_name = "ChromaError"
