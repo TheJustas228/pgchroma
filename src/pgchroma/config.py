@@ -27,11 +27,11 @@ _LEGACY_METADATA_KEYS = {
     "hnsw:sync_threshold": "sync_threshold",
 }
 
-_NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{1,510}[a-zA-Z0-9]$")
+_NAME_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]{1,510}[a-zA-Z0-9]")
 
 
 def validate_collection_name(name: Any) -> str:
-    if not isinstance(name, str) or not _NAME_RE.match(name):
+    if not isinstance(name, str) or not _NAME_RE.fullmatch(name):
         raise InvalidArgumentError(
             "Validation error: name: Expected a name containing 3-512 characters from "
             "[a-zA-Z0-9._-], starting and ending with a character in [a-zA-Z0-9]. "
@@ -40,12 +40,31 @@ def validate_collection_name(name: Any) -> str:
     return name
 
 
+def _valid_setting(key: str, value: Any) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    return key == "resize_factor" or (isinstance(value, int) and 0 <= value < 2**32)
+
+
+def _hnsw_settings(hnsw: Any) -> dict:
+    """The settings given in a request, without nulls (which mean "use the default")."""
+    if not isinstance(hnsw, dict):
+        raise InvalidArgumentError(f"Expected hnsw to be an object, got {hnsw!r}")
+    given = {k: v for k, v in hnsw.items() if v is not None}
+    for key in HNSW_DEFAULTS:
+        if key in given and not _valid_setting(key, given[key]):
+            raise InvalidArgumentError(f"Invalid value for hnsw {key}: {given[key]!r}")
+    return given
+
+
 def normalize_configuration(configuration: dict | None, metadata: dict | None) -> dict:
     cfg = configuration or {}
     if not isinstance(cfg, dict):
         raise InvalidArgumentError(f"Expected configuration to be an object, got {cfg!r}")
-    hnsw_in = cfg.get("hnsw") or {}
+    hnsw_in = _hnsw_settings(cfg.get("hnsw") or {})
     spann_in = cfg.get("spann") or {}
+    if not isinstance(spann_in, dict):
+        raise InvalidArgumentError(f"Expected spann to be an object, got {spann_in!r}")
     meta = metadata or {}
     space = hnsw_in.get("space") or spann_in.get("space") or meta.get("hnsw:space") or "l2"
     if space not in SPACES:
@@ -53,7 +72,12 @@ def normalize_configuration(configuration: dict | None, metadata: dict | None) -
     hnsw: dict[str, Any] = {"space": space}
     for key, default in HNSW_DEFAULTS.items():
         legacy = next(
-            (meta[k] for k, v in _LEGACY_METADATA_KEYS.items() if v == key and k in meta), None
+            (
+                meta[k]
+                for k, v in _LEGACY_METADATA_KEYS.items()
+                if v == key and k in meta and _valid_setting(key, meta[k])
+            ),
+            None,
         )
         hnsw[key] = hnsw_in.get(key, legacy if legacy is not None else default)
     return {"hnsw": hnsw, "spann": None, "embedding_function": cfg.get("embedding_function")}
@@ -74,7 +98,7 @@ def apply_schema(cfg: dict, schema: dict | None) -> dict:
         node = node.get(key) if isinstance(node, dict) else None
     if not isinstance(node, dict):
         return cfg
-    given = {**(node.get("hnsw") or {}), "space": node.get("space")}
+    given = {**_hnsw_settings(node.get("hnsw") or {}), "space": node.get("space")}
     hnsw = dict(cfg["hnsw"])
     for key, default in {"space": "l2", **HNSW_DEFAULTS}.items():
         value = given.get(key)
@@ -99,11 +123,13 @@ def apply_schema(cfg: dict, schema: dict | None) -> dict:
 def merge_configuration(stored: dict, new: dict | None) -> dict:
     if not new:
         return stored
+    if not isinstance(new, dict):
+        raise InvalidArgumentError(f"Expected configuration to be an object, got {new!r}")
     merged = copy.deepcopy(stored)
-    hnsw_new = new.get("hnsw") or {}
+    hnsw_new = _hnsw_settings(new.get("hnsw") or {})
     if "space" in hnsw_new and hnsw_new["space"] != merged["hnsw"]["space"]:
         raise InvalidArgumentError("The distance space of an existing collection cannot be changed")
-    merged["hnsw"].update({k: v for k, v in hnsw_new.items() if v is not None})
+    merged["hnsw"].update(hnsw_new)
     if new.get("embedding_function") is not None:
         merged["embedding_function"] = new["embedding_function"]
     return merged

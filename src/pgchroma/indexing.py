@@ -61,6 +61,13 @@ def index_name(table: str) -> str:
     return f"{table}_hnsw"
 
 
+def build_options(hnsw: dict) -> tuple[int, int]:
+    """(m, ef_construction) for CREATE INDEX. Chroma accepts any size; pgvector wants m between
+    2 and 100 and ef_construction between 2 * m and 1000."""
+    m = min(max(int(hnsw.get("max_neighbors", 16)), 2), 100)
+    return m, min(max(int(hnsw.get("ef_construction", 64)), 2 * m, 4), 1000)
+
+
 async def ensure_index(
     pool: AsyncConnectionPool,
     table: str,
@@ -128,6 +135,7 @@ async def ensure_index(
                             sql.Identifier(schema, index_name(table))
                         )
                     )
+                m, ef_construction = build_options(hnsw)
                 log.info("building HNSW index on %s (%s, %s)", table, plan.kind, plan.opclass)
                 if not pool.pgchroma_pooled:  # type: ignore[attr-defined]
                     # HNSW builds are much faster when the graph fits in maintenance_work_mem
@@ -146,8 +154,8 @@ async def ensure_index(
                         target,
                         sql.SQL(plan.column()),
                         sql.SQL(plan.opclass),
-                        sql.Literal(int(hnsw.get("max_neighbors", 16))),
-                        sql.Literal(int(hnsw.get("ef_construction", 64))),
+                        sql.Literal(m),
+                        sql.Literal(ef_construction),
                     )
                 )
                 return True
