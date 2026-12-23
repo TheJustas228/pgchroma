@@ -464,3 +464,17 @@ def test_collections_in_other_tenant_database(clients):
         )
 
     same(clients, run)
+
+
+def test_schema_distance_space(clients):
+    from chromadb import Schema, VectorIndexConfig
+
+    def run(client):
+        schema = Schema()
+        schema.create_index(config=VectorIndexConfig(space="cosine"))
+        c = client.create_collection("schema-space", schema=schema)
+        c.add(ids=["far", "near"], embeddings=[[0, 1], [100, 1]])
+        got = c.query(query_embeddings=[[1, 0]], n_results=2)
+        return c._model.configuration_json["hnsw"], got["ids"], got["distances"]
+
+    same(clients, run)

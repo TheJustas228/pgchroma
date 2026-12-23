@@ -59,6 +59,43 @@ def normalize_configuration(configuration: dict | None, metadata: dict | None) -
     return {"hnsw": hnsw, "spann": None, "embedding_function": cfg.get("embedding_function")}
 
 
+def _is_default_ef(ef: Any) -> bool:
+    return ef is None or (isinstance(ef, dict) and ef.get("name") == "default")
+
+
+def apply_schema(cfg: dict, schema: dict | None) -> dict:
+    """Fill a normalized configuration with the `#embedding` index settings of a Schema.
+
+    The client sends its default configuration (space l2) next to every Schema, so defaults give
+    way to the schema. Two different explicit values are an error, as in Chroma.
+    """
+    node: Any = schema or {}
+    for key in ("keys", "#embedding", "float_list", "vector_index", "config"):
+        node = node.get(key) if isinstance(node, dict) else None
+    if not isinstance(node, dict):
+        return cfg
+    given = {**(node.get("hnsw") or {}), "space": node.get("space")}
+    hnsw = dict(cfg["hnsw"])
+    for key, default in {"space": "l2", **HNSW_DEFAULTS}.items():
+        value = given.get(key)
+        if value is None or value == hnsw[key]:
+            continue
+        if hnsw[key] != default and value != default:
+            raise InvalidArgumentError(
+                f"The configuration sets {key} to {hnsw[key]!r} and the schema to {value!r}"
+            )
+        if hnsw[key] == default:
+            hnsw[key] = value
+    if hnsw["space"] not in SPACES:
+        raise InvalidArgumentError(
+            f"Invalid space {hnsw['space']!r}: expected one of {', '.join(SPACES)}"
+        )
+    ef = cfg["embedding_function"]
+    if _is_default_ef(ef) and node.get("embedding_function") is not None:
+        ef = node["embedding_function"]
+    return {**cfg, "hnsw": hnsw, "embedding_function": ef}
+
+
 def merge_configuration(stored: dict, new: dict | None) -> dict:
     if not new:
         return stored
