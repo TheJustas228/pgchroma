@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 from rich.console import Console
+from rich.markup import escape
 from rich.progress import BarColumn, MofNCompleteColumn, Progress, TextColumn, TimeRemainingColumn
 from rich.table import Table
 
@@ -171,12 +172,12 @@ def _print_verify(report) -> bool:
         )
     console.print(table)
     for w in report.warnings:
-        console.print(f"[yellow]![/] {w}")
+        console.print(f"[yellow]![/] {escape(w)}")
     if report.ok:
         console.print("[green]✔ Verified:[/] counts match and every sampled record is identical.")
         return True
     for p in report.problems:
-        console.print(f"[red]✘[/] {p}")
+        console.print(f"[red]✘[/] {escape(p)}")
     return False
 
 
@@ -248,7 +249,7 @@ async def _migrate(args) -> int:
             console.print(f"Copied {total:,} records in {time.monotonic() - started:.1f}s.")
             for c in report.collections:
                 for w in c.warnings:
-                    console.print(f"[yellow]![/] {c.name}: {w}")
+                    console.print(f"[yellow]![/] {c.name}: {escape(w)}")
             ok = True
             if not args.no_verify:
                 check = await verify(
@@ -269,7 +270,7 @@ async def _migrate(args) -> int:
             )
             return 0 if ok else 1
     except (MigrationError, SourceError) as e:
-        console.print(f"[red]error:[/] {e}")
+        console.print(f"[red]error:[/] {escape(str(e))}")
         return 1
     finally:
         await store.wait_for_indexing()
@@ -326,7 +327,7 @@ async def _export(args) -> int:
                     progress=progress,
                 )
     except (MigrationError, SourceError) as e:
-        console.print(f"[red]error:[/] {e}")
+        console.print(f"[red]error:[/] {escape(str(e))}")
         return 1
     table = Table(title="Exported", title_justify="left")
     for col in ("collection", "database", "records", "file", "size", "resumed"):
@@ -347,7 +348,7 @@ async def _export(args) -> int:
     )
     for c in report.collections:
         for w in c.warnings:
-            console.print(f"[yellow]![/] {c.name}: {w}")
+            console.print(f"[yellow]![/] {c.name}: {escape(w)}")
     console.print(
         "\nLoad it into Postgres whenever you like:\n"
         f'  pgchroma migrate --from {args.out} --database-url "$DATABASE_URL"'
@@ -377,7 +378,7 @@ async def _verify(args) -> int:
             )
             return 0 if _print_verify(report) else 1
     except (MigrationError, SourceError) as e:
-        console.print(f"[red]error:[/] {e}")
+        console.print(f"[red]error:[/] {escape(str(e))}")
         return 1
     finally:
         await store.pool.close()
@@ -403,7 +404,7 @@ async def _doctor(args) -> int:
     try:
         store = await _open_store(url, args.schema)
     except (psycopg.Error, RuntimeError) as e:
-        console.print(f"[red]✘ cannot use the database:[/] {e}")
+        console.print(f"[red]✘ cannot use the database:[/] {escape(str(e))}")
         return 1
     try:
         info = store.info
