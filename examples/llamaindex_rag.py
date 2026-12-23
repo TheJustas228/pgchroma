@@ -7,6 +7,9 @@
 Uses a local HuggingFace embedding model (BAAI/bge-small-en-v1.5) so it runs without any API keys.
 Set PGCHROMA_EXAMPLE_FAKE_EMBEDDINGS=1 to run without downloading the model (every vector is the
 same, so the ranking means nothing).
+
+Tested with llama-index-core 0.14.26, llama-index-vector-stores-chroma 0.7.0,
+llama-index-embeddings-huggingface 0.9.0 and chromadb 1.5.9.
 """
 
 import os
