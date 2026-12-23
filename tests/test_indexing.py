@@ -166,3 +166,25 @@ async def test_fork_of_indexed_collection_gets_exactly_one_hnsw_index(store):
     assert len(await hnsw_indexes(store, fc)) == 1
     r = await store.query(fc, vecs[:1], 3, None, None, None, [])
     assert r["ids"][0][0] == "f0"
+
+
+@pytest.mark.parametrize(
+    "m, ef, expected",
+    [
+        (16, 100, (16, 100)),
+        (0, 0, (2, 4)),
+        (200, 100, (100, 200)),
+        (48, 50, (48, 96)),
+        (8, 9999, (8, 1000)),
+    ],
+)
+async def test_index_options_stay_within_pgvector_limits(pool, m, ef, expected):
+    from pgchroma.indexing import build_options, ensure_index, index_plan
+
+    hnsw = {"max_neighbors": m, "ef_construction": ef}
+    assert build_options(hnsw) == expected
+    async with pool.connection() as conn:
+        await conn.execute("CREATE TABLE limits (embedding vector(2))")
+        await conn.execute("INSERT INTO limits VALUES ('[1,2]')")
+    plan = index_plan(2, "l2", pool.pgchroma_info)
+    assert await ensure_index(pool, "limits", plan, hnsw, 0)

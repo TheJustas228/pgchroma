@@ -23,6 +23,10 @@
   wrong records, and a rank whose `exp()` overflowed failed the whole search.
 - Fixed: a malformed sparse vector in metadata was stored and broke later searches; it is now
   rejected when written.
+- Fixed: HNSW settings outside pgvector's limits (`max_neighbors` above 100, `ef_construction`
+  below twice that) made every background index build fail, so large collections stayed on exact
+  search. The index is now built with the nearest allowed values.
+- Fixed: HNSW settings of the wrong type and collection names ending in a line break were accepted.
 
 ## 0.4.0 (2026-10-27)
 

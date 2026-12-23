@@ -182,3 +182,26 @@ async def test_integer_beyond_64_bits_in_where_matches_nothing(api):
     await api.post(f"{BASE}/collections/{cid}/add", json=record)
     r = await api.post(f"{BASE}/collections/{cid}/get", json={"where": {"k": 2**70}})
     assert (r.status_code, r.json()["ids"]) == (200, [])
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"name": "docs\n"},
+        {"configuration": {"hnsw": {"max_neighbors": "abc"}}},
+        {"configuration": {"hnsw": {"ef_search": -1}}},
+        {"configuration": {"hnsw": {"ef_construction": 8.5}}},
+        {"configuration": {"hnsw": "x"}},
+        {"configuration": {"spann": "x"}},
+    ],
+)
+async def test_invalid_collection_settings_are_400(api, body):
+    r = await api.post(f"{BASE}/collections", json={"name": "docs", **body})
+    assert (r.status_code, r.json()["error"]) == (400, "InvalidArgumentError"), r.text
+
+
+async def test_invalid_collection_update_is_400(api):
+    cid = (await api.post(f"{BASE}/collections", json={"name": "docs"})).json()["id"]
+    for new in ({"hnsw": {"ef_search": "z"}}, {"hnsw": "x"}, "x"):
+        r = await api.put(f"{BASE}/collections/{cid}", json={"new_configuration": new})
+        assert r.status_code == 400, r.text
