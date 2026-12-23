@@ -13,6 +13,7 @@
 - Fixed: concurrent `upsert` / `update` calls that touch the same ids in a different order failed
   with "deadlock detected". Records are now locked in id order, and a write that Postgres still
   aborts is retried.
+- Fixed: two concurrent renames to the same collection name answered 500 instead of 409.
 
 ## 0.4.0 (2026-10-27)
 
