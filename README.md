@@ -206,6 +206,7 @@ configuration, so `query_texts=` and `add(documents=...)` keep working without c
 your collection used a Qwen *task* (such as `nl_to_code`), queries need an instruction prefix;
 [`examples/local_qwen_embeddings.py`](examples/local_qwen_embeddings.py) shows how. Without
 the flag, `pgchroma migrate` warns about every collection that uses a hosted function.
+`--local-embedding-functions fastembed` runs SPLADE through fastembed, without PyTorch.
 
 ## Compatibility
 

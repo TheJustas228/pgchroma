@@ -162,3 +162,15 @@ def test_doctor_shows_index_state(database_url, monkeypatch, capsys):
         )
         assert main(args) == 0
         assert "hnsw" in capsys.readouterr().out
+
+
+def test_local_embedding_functions_runtime():
+    from pgchroma.cli import build_parser
+
+    def parse(*args):
+        return build_parser().parse_args(["migrate", *args]).local_embedding_functions
+
+    flag = "--local-embedding-functions"
+    assert parse() is None
+    assert parse(flag) == parse(flag, "--no-verify") == "sentence-transformers"
+    assert parse(flag, "fastembed") == "fastembed"

@@ -29,6 +29,20 @@ schema. The `chromadb` client loads it from the collection, so `query_texts=` an
 `add(documents=...)` keep working with no code change. Without the flag, the migration warns
 about every collection that uses a hosted function.
 
+### SPLADE without PyTorch
+
+If you only need `chroma-cloud-splade`, fastembed runs the same model on ONNX with a much smaller
+install:
+
+```bash
+pip install fastembed
+pgchroma migrate --from-cloud --api-key "$CHROMA_API_KEY" --database-url "$DATABASE_URL" \
+    --local-embedding-functions fastembed
+```
+
+Both runtimes gave the same vectors in our check (differences below 0.00001). Qwen still runs
+through sentence-transformers with this option.
+
 Qwen is configured in float32; in bfloat16 its vectors drift slightly. If your collection used a
 Qwen *task* (such as `nl_to_code`), queries need an instruction prefix:
 [`examples/local_qwen_embeddings.py`](https://github.com/TheJustas228/pgchroma/blob/main/examples/local_qwen_embeddings.py)
