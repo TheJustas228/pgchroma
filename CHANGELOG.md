@@ -8,6 +8,8 @@
   before keep `l2`: recreate them to change the space.
 - Fixed: `collection.modify(configuration=...)` replaced the collection's schema with the default
   one, which turned off BM25 weighting for its sparse vectors.
+- Fixed: a search failed with an internal error when one of its results was deleted while it ran.
+  Ranked searches also need one database round trip less.
 
 ## 0.4.0 (2026-10-27)
 

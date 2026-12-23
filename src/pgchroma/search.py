@@ -274,18 +274,22 @@ async def _one(store: Store, coll: CollectionRef, payload: dict) -> dict:
                 candidates.setdefault(row[1])
         scored = [(rid, score_of(rid)) for rid in candidates]
         scored = [(rid, s) for rid, s in scored if s is not None and not math.isnan(s)]
-        seqs = await _fetch(store, coll, [rid for rid, _ in scored])
-        scored.sort(key=lambda t: (t[1], seqs[t[0]][1]))
+        # A record can be deleted between the nearest-neighbour query and this one.
+        rows_by_id = await _fetch(store, coll, [rid for rid, _ in scored])
+        scored = [(rid, s) for rid, s in scored if rid in rows_by_id]
+        scored.sort(key=lambda t: (t[1], rows_by_id[t[0]][1]))
         if group is not None:
-            scored = _group(scored, seqs, group)
+            scored = _group(scored, rows_by_id, group)
         ordered = scored[offset : None if limit is None else offset + limit]
 
-    ids = [rid for rid, _ in ordered]
     want_meta_fields = [k for k in keys if k not in _SPECIAL_SELECT]
     needs_rows = (
         any(k in keys for k in ("#document", "#embedding", "#metadata")) or want_meta_fields
     )
-    rows_by_id = await _fetch(store, coll, ids) if needs_rows else {}
+    if score_of is None and needs_rows:
+        rows_by_id = await _fetch(store, coll, [rid for rid, _ in ordered])
+        ordered = [(rid, s) for rid, s in ordered if rid in rows_by_id]
+    ids = [rid for rid, _ in ordered]
 
     def column(fn):
         return [fn(rows_by_id[rid]) for rid in ids]

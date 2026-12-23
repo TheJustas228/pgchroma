@@ -357,3 +357,28 @@ def test_group_by_missing_key_is_one_group(coll):
     )
     order = sorted(IDS, key=lambda rid: (l2(q)[IDS.index(rid)], IDS.index(rid)))
     assert r["ids"] == [order[:2]]
+
+
+@pytest.mark.parametrize("ranked", [True, False])
+async def test_record_deleted_during_a_search_is_left_out(pool, monkeypatch, ranked):
+    from pgchroma import search as search_api
+    from pgchroma.store import Store
+
+    store = Store(pool, pool.pgchroma_info)
+    made = await store.create_collection(
+        "default_tenant", "default_database", "docs", None, None, None, False
+    )
+    ref = await store.collection("default_tenant", "default_database", made["id"])
+    await store.add(ref, ["a", "b"], VECS[:2], None, DOCS[:2], None)
+    fetch = search_api._fetch
+
+    async def delete_then_fetch(store, coll, ids):
+        await store.delete(coll, ["a"], None, None, None)
+        return await fetch(store, coll, ids)
+
+    monkeypatch.setattr(search_api, "_fetch", delete_then_fetch)
+    payload = {"select": {"keys": ["#document"]}}
+    if ranked:
+        payload["rank"] = {"$knn": {"query": [1, 0, 0]}}
+    got = await search_api.search(store, ref, {"searches": [payload]})
+    assert (got["ids"], got["documents"]) == ([["b"]], [["beta two"]])
