@@ -151,6 +151,12 @@ async def test_unsupported_and_v1(api):
         ("add", {"documents": ["a\0b"]}),
         ("add", {"metadatas": [{"k": "a\0b"}]}),
         ("add", {"ids": ["a\0"]}),
+        ("add", {"metadatas": [{"s": {"#type": "sparse_vector", "indices": "x", "values": [1]}}]}),
+        ("add", {"metadatas": [{"s": {"#type": "sparse_vector", "indices": [1], "values": []}}]}),
+        (
+            "add",
+            {"metadatas": [{"s": {"#type": "sparse_vector", "indices": [1], "values": ["x"]}}]},
+        ),
         ("add", {"embeddings": [[[1.0]]]}),
         ("get", {"include": 5}),
         ("get", {"limit": -1}),

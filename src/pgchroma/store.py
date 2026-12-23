@@ -165,6 +165,19 @@ def _retry_conflicts(write):
 # ---------------------------------------------------------------- validation
 
 
+def check_sparse_vector(vector: dict) -> tuple[list[int], list[float]]:
+    indices, values = vector.get("indices"), vector.get("values")
+    if not isinstance(indices, list) or not isinstance(values, list) or len(indices) != len(values):
+        raise InvalidArgumentError("A sparse vector needs indices and values of the same length")
+    if any(not isinstance(i, int) or isinstance(i, bool) or not 0 <= i < 2**32 for i in indices):
+        raise InvalidArgumentError("Sparse vector indices must be non-negative integers")
+    if any(not isinstance(v, (int, float)) or isinstance(v, bool) for v in values):
+        raise InvalidArgumentError("Sparse vector values must be numbers")
+    if not all(math.isfinite(v) for v in values):
+        raise InvalidArgumentError("Sparse vector values must be finite")
+    return indices, [float(v) for v in values]
+
+
 def _validate_metadata_value(key: str, value: Any) -> None:
     if value is None or isinstance(value, (str, bool, int, float)):
         if isinstance(value, float) and not np.isfinite(value):
@@ -189,6 +202,7 @@ def _validate_metadata_value(key: str, value: Any) -> None:
             )
         return
     if isinstance(value, dict) and value.get("#type") == "sparse_vector":
+        check_sparse_vector(value)
         return
     raise InvalidArgumentError(
         f"Expected metadata value to be a str, int, float, bool, SparseVector, list, or None, got {value!r}"

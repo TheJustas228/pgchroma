@@ -19,7 +19,7 @@ from psycopg import sql
 
 from .errors import InvalidArgumentError, NotSupportedError
 from .filters import compile_search_filter
-from .store import CollectionRef, Store, _as_array, check_count
+from .store import CollectionRef, Store, _as_array, check_count, check_sparse_vector
 from .vectors import decode_embeddings
 
 EMBEDDING_KEY = "#embedding"
@@ -69,18 +69,7 @@ class _Knn:
 def _sparse_query(query: Any) -> tuple[list[int], list[float]]:
     if not isinstance(query, dict) or query.get("#type") != "sparse_vector":
         raise InvalidArgumentError("Knn over a metadata field expects a sparse vector query")
-    indices, values = query.get("indices"), query.get("values")
-    if not isinstance(indices, list) or not isinstance(values, list) or len(indices) != len(values):
-        raise InvalidArgumentError("A sparse vector needs indices and values of the same length")
-    if any(not isinstance(i, int) or isinstance(i, bool) or i < 0 for i in indices):
-        raise InvalidArgumentError("Sparse vector indices must be non-negative integers")
-    try:
-        floats = [float(v) for v in values]
-    except (TypeError, ValueError):
-        raise InvalidArgumentError("Sparse vector values must be numbers") from None
-    if not all(math.isfinite(v) for v in floats):
-        raise InvalidArgumentError("Sparse vector values must be finite")
-    return indices, floats
+    return check_sparse_vector(query)
 
 
 def _uses_bm25(schema: dict | None, key: str) -> bool:
