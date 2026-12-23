@@ -21,6 +21,8 @@
   the reason, so clients no longer retry them.
 - Fixed: malformed Search API payloads answered 500 instead of 400, a negative offset returned the
   wrong records, and a rank whose `exp()` overflowed failed the whole search.
+- Fixed: a malformed sparse vector in metadata was stored and broke later searches; it is now
+  rejected when written.
 
 ## 0.4.0 (2026-10-27)
 
